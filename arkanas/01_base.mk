@@ -151,9 +151,14 @@ ZLIB_PATH = $(SRC_PATH)/zlib-$(ZLIB_VER)
 
 # OpenLDAP (also provides liblber)
 # URL: https://www.linuxfromscratch.org/blfs/view/systemd/server/openldap.html
-OPENLDAP_URL = https://github.com/openldap/openldap/archive/refs/tags/OPENLDAP_REL_ENG_2_6_10.tar.gz
-OPENLDAP_VER = 2.6.10
+OPENLDAP_URL = https://github.com/openldap/openldap/archive/refs/tags/OPENLDAP_REL_ENG_2_6_16.tar.gz
+OPENLDAP_FALLBACK_URL = https://codeload.github.com/openldap/openldap/tar.gz/refs/tags/OPENLDAP_REL_ENG_2_6_16
+OPENLDAP_VER = 2.6.16
+OPENLDAP_SHA256 = cb0f028c5b0854ffc4a14ee5b1d89b7503d55190d335a8a6b77daefe9fbf189f
 OPENLDAP_PATH = $(SRC_PATH)/openldap-$(OPENLDAP_VER)
+OPENLDAP_ARCHIVE = openldap-$(OPENLDAP_VER).tar.gz
+OPENLDAP_OBTAINED_STAMP = .openldap-$(OPENLDAP_VER)-verified-obtained
+OPENLDAP_DONE_STAMP = .openldap-$(OPENLDAP_VER)-openssl-$(OPENSSL_VER)-done
 
 # Libgcrypt
 # URL: https://www.linuxfromscratch.org/blfs/view/systemd/general/libgcrypt.html
@@ -869,21 +874,31 @@ zlib: download-zlib .zlib-done
 
 # Download OpenLDAP
 .PHONY: download-openldap
-download-openldap: .openldap-obtained
+download-openldap: $(OPENLDAP_OBTAINED_STAMP)
 
-.openldap-obtained:
-	mkdir -p $(OPENLDAP_PATH) && cd $(SRC_PATH) && curl -s -L -o openldap-$(OPENLDAP_VER).tgz $(OPENLDAP_URL) && tar xf openldap-$(OPENLDAP_VER).tgz --strip-components=1 -C $(OPENLDAP_PATH)
-	touch .openldap-obtained
+$(OPENLDAP_OBTAINED_STAMP): $(CURDIR)/arkanas/01_base.mk
+	mkdir -p $(OPENLDAP_PATH) && cd $(SRC_PATH) && \
+	  $(CURDIR)/scripts/download-verified-archive.sh \
+	    $(OPENLDAP_ARCHIVE) $(OPENLDAP_SHA256) $(OPENLDAP_URL) $(OPENLDAP_FALLBACK_URL) && \
+	  tar xf $(OPENLDAP_ARCHIVE) --strip-components=1 -C $(OPENLDAP_PATH)
+	touch $(OPENLDAP_OBTAINED_STAMP)
 
 # Compile OpenLDAP
 .PHONY: openldap
-openldap: download-openldap .openldap-done
+openldap: openssl download-openldap $(OPENLDAP_DONE_STAMP)
 
-.openldap-done:
-	cd $(OPENLDAP_PATH) && autoconf && CFLAGS="-O2 -std=gnu17" ./configure --prefix=/usr --sysconfdir=/etc --enable-dynamic \
-	--disable-debug && $(MAKE) -j$(THREADS) depend && $(MAKE) -j$(THREADS) && $(MAKE) DESTDIR=$(STAGING_PATH) install && \
+$(OPENLDAP_DONE_STAMP): $(OPENLDAP_OBTAINED_STAMP)
+	if test -f "$(OPENLDAP_PATH)/Makefile"; then $(MAKE) -C "$(OPENLDAP_PATH)" distclean; fi
+	cd $(OPENLDAP_PATH) && test -f "$(STAGING_PATH)/usr/include/openssl/ssl.h" && \
+	test -f "$(STAGING_PATH)/usr/lib/libssl.so" && test -f "$(STAGING_PATH)/usr/lib/libcrypto.so" && \
+	autoconf && CFLAGS="-O2 -std=gnu17" CPPFLAGS="-I$(STAGING_PATH)/usr/include" \
+	LDFLAGS="-L$(STAGING_PATH)/usr/lib" \
+	LD_LIBRARY_PATH="$(STAGING_PATH)/usr/lib" \
+	./configure --prefix=/usr --sysconfdir=/etc --enable-dynamic --disable-debug --with-tls=openssl && \
+	$(MAKE) -j$(THREADS) depend && $(MAKE) -j$(THREADS) && $(MAKE) DESTDIR=$(STAGING_PATH) install && \
+	mkdir -p $(STAGING_PATH)/etc/systemd/system && \
 	ln -sf /dev/null $(STAGING_PATH)/etc/systemd/system/slapd.service
-	touch .openldap-done
+	touch $(OPENLDAP_DONE_STAMP)
 
 # Download libgcrypt
 .PHONY: download-libgcrypt

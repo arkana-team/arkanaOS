@@ -75,6 +75,52 @@ class Krb5BuildRecipeTests(unittest.TestCase):
         self.assertIn("--with-tls-impl=openssl", build_rule)
 
 
+class OpenLdapBuildRecipeTests(unittest.TestCase):
+    def test_release_archive_and_build_stamps_are_versioned_and_verified(self) -> None:
+        recipe = BASE_RECIPE.read_text(encoding="utf-8")
+
+        self.assertIn("OPENLDAP_VER = 2.6.16", recipe)
+        self.assertIn(
+            "OPENLDAP_SHA256 = cb0f028c5b0854ffc4a14ee5b1d89b7503d55190d335a8a6b77daefe9fbf189f",
+            recipe,
+        )
+        self.assertIn(
+            "OPENLDAP_OBTAINED_STAMP = .openldap-$(OPENLDAP_VER)-verified-obtained",
+            recipe,
+        )
+        self.assertIn(
+            "OPENLDAP_DONE_STAMP = .openldap-$(OPENLDAP_VER)-openssl-$(OPENSSL_VER)-done",
+            recipe,
+        )
+        download_rule = recipe.split("$(OPENLDAP_OBTAINED_STAMP):", maxsplit=1)[1].split(
+            "# Compile OpenLDAP", maxsplit=1
+        )[0]
+        self.assertIn("download-verified-archive.sh", download_rule)
+        self.assertIn("$(OPENLDAP_SHA256)", download_rule)
+
+    def test_openldap_build_uses_staged_openssl(self) -> None:
+        recipe = BASE_RECIPE.read_text(encoding="utf-8")
+        build_rule = recipe.split("$(OPENLDAP_DONE_STAMP):", maxsplit=1)[1].split(
+            "# Download libgcrypt", maxsplit=1
+        )[0]
+
+        self.assertIn("openldap: openssl download-openldap $(OPENLDAP_DONE_STAMP)", recipe)
+        self.assertIn("$(OPENLDAP_DONE_STAMP): $(OPENLDAP_OBTAINED_STAMP)", recipe)
+        self.assertIn("$(STAGING_PATH)/usr/include/openssl/ssl.h", build_rule)
+        self.assertIn("$(STAGING_PATH)/usr/lib/libssl.so", build_rule)
+        self.assertIn("$(STAGING_PATH)/usr/lib/libcrypto.so", build_rule)
+        self.assertIn('CPPFLAGS="-I$(STAGING_PATH)/usr/include"', build_rule)
+        self.assertIn('LDFLAGS="-L$(STAGING_PATH)/usr/lib"', build_rule)
+        self.assertIn('LD_LIBRARY_PATH="$(STAGING_PATH)/usr/lib"', build_rule)
+        self.assertIn(
+            'if test -f "$(OPENLDAP_PATH)/Makefile"; then '
+            '$(MAKE) -C "$(OPENLDAP_PATH)" distclean; fi',
+            build_rule,
+        )
+        self.assertLess(build_rule.index("distclean; fi"), build_rule.index("./configure"))
+        self.assertIn("--with-tls=openssl", build_rule)
+
+
 class VerifiedArchiveDownloadTests(unittest.TestCase):
     def setUp(self) -> None:
         temporary = tempfile.TemporaryDirectory(prefix="arkana-verified-archive-")
@@ -573,6 +619,59 @@ class VerifiedArchiveDownloadTests(unittest.TestCase):
         )
         self.assertEqual(
             [call[-1] for call in self.recorded_calls()], [primary_url, fallback_url]
+        )
+
+    def test_openldap_make_target_verifies_versioned_source_before_extraction(self) -> None:
+        test_repo = self.root / "openldap-recipe-repo"
+        for relative_path in (
+            Path("arkanas/01_base.mk"),
+            Path("arkanas/staging-guard.mk"),
+            Path("scripts/download-verified-archive.sh"),
+        ):
+            destination = test_repo / relative_path
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(REPO_ROOT / relative_path, destination)
+        (test_repo / ".buildnum").write_text("947\n", encoding="utf-8")
+        (test_repo / ".openldap-obtained").touch()
+        source_dir = test_repo / "src"
+        source_dir.mkdir()
+
+        payload = b"verified OpenLDAP source fixture\n"
+        with tarfile.open(self.payload_file, "w:gz") as archive:
+            entry = tarfile.TarInfo("openldap-2.6.16/fixture.txt")
+            entry.size = len(payload)
+            archive.addfile(entry, io.BytesIO(payload))
+        fixture_sha256 = hashlib.sha256(self.payload_file.read_bytes()).hexdigest()
+        primary_url = "https://github.example.invalid/openldap-2.6.16.tar.gz"
+        fallback_url = "https://codeload.example.invalid/openldap-2.6.16.tar.gz"
+
+        command = [
+            "make",
+            "--no-print-directory",
+            "-f",
+            "arkanas/01_base.mk",
+            "download-openldap",
+            f"SRC_PATH={source_dir}",
+            f"OPENLDAP_URL={primary_url}",
+            f"OPENLDAP_FALLBACK_URL={fallback_url}",
+            f"OPENLDAP_SHA256={fixture_sha256}",
+        ]
+        downloaded = subprocess.run(
+            command,
+            check=False,
+            capture_output=True,
+            cwd=test_repo,
+            env=self.environment,
+            text=True,
+            timeout=20,
+        )
+
+        self.assertEqual(downloaded.returncode, 0, downloaded.stderr)
+        self.assertTrue((test_repo / ".openldap-2.6.16-verified-obtained").is_file())
+        self.assertEqual((source_dir / "openldap-2.6.16/fixture.txt").read_bytes(), payload)
+        self.assertEqual(
+            [call[-1] for call in self.recorded_calls()],
+            [primary_url],
         )
 
     def test_interrupted_firmware_repair_invalidates_a_matching_marker(self) -> None:
