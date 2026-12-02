@@ -1,4 +1,8 @@
-FROM archlinux:latest
+# Override this (e.g. --build-arg ARCHLINUX_IMAGE=archlinux@sha256:...) to pin
+# the builder base image for reproducible builds. archlinux:latest is a rolling
+# tag and mutates silently on a rolling distro.
+ARG ARCHLINUX_IMAGE=archlinux:latest
+FROM ${ARCHLINUX_IMAGE}
 
 ENV PACMAN_NOCONFIRM=1
 ENV CFLAGS="-O2 -pipe -std=gnu17"
@@ -117,11 +121,19 @@ RUN sudo ln -sf /bin/true /sbin/ldconfig && \
 
 CMD ["bash", "-c", "set +e; sudo --preserve-env make; ret=$?; \
 if [ $ret -eq 130 ]; then \
-    echo -ne '\n*** BUILD INTERRUPTED — ENTERING DEBUGGING SHELL ***\nThe build process was interrupted (CTRL+C).\nRun `sudo --preserve-env make` to continue building.\nBuild state is saved in the mounted project directory.\n\n'; \
-    bash; sudo --preserve-env make || exit $?; \
+    if [ -t 0 ]; then \
+        echo -ne '\n*** BUILD INTERRUPTED — ENTERING DEBUGGING SHELL ***\nThe build process was interrupted (CTRL+C).\nRun `sudo --preserve-env make` to continue building.\nBuild state is saved in the mounted project directory.\n\n'; \
+        bash; sudo --preserve-env make || exit $?; \
+    else \
+        exit $ret; \
+    fi; \
 elif [ $ret -ne 0 ]; then \
-    echo -ne '\n*** BUILD FAILED — ENTERING DEBUGGING SHELL ***\nThe build process encountered an error and cannot continue.\nFix any errors and run `sudo --preserve-env make` again\nBuild state is saved in the mounted project directory.\n\n'; \
-    bash; sudo --preserve-env make || exit $?; \
+    if [ -t 0 ]; then \
+        echo -ne '\n*** BUILD FAILED — ENTERING DEBUGGING SHELL ***\nThe build process encountered an error and cannot continue.\nFix any errors and run `sudo --preserve-env make` again\nBuild state is saved in the mounted project directory.\n\n'; \
+        bash; sudo --preserve-env make || exit $?; \
+    else \
+        exit $ret; \
+    fi; \
 elif [ ${ARKANA_NO_SUCCESSFUL_EXIT:-0} -eq 1 ]; then \
     exec bash; \
 fi"]
