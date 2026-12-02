@@ -1,0 +1,13 @@
+[Unit]
+Description=D-Bus System Message Bus Socket
+DefaultDependencies=no
+Before=sockets.target
+
+[Socket]
+ListenStream=/run/dbus/system_bus_socket
+SocketMode=0666
+DirectoryMode=0755
+PassCredentials=yes
+
+[Install]
+WantedBy=sockets.target
