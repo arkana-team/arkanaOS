@@ -305,7 +305,7 @@ def compute_delta(base: Tree, target: Tree) -> tuple[list[str], list[str]]:
     target_dirs = set(target.directories)
     conflicts = (base_dirs & target.nodes.keys()) | (target_dirs & base.nodes.keys())
     if conflicts:
-        path = sorted(conflicts)[0]
+        path = min(conflicts)
         raise BuildError(f"file/directory transition cannot be represented by arkup: {path}")
 
     changed = [

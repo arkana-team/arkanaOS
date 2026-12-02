@@ -11,7 +11,6 @@ import threading
 import unittest
 from pathlib import Path
 
-
 REPO_ROOT = Path(__file__).resolve().parents[1]
 CURL = shutil.which("curl")
 
@@ -93,7 +92,7 @@ class CaBundleDownloadTests(unittest.TestCase):
         return subprocess.run(
             ["make", "--no-print-directory", "-f", "arkanas/02_ext.mk",
              ".make-ca-done", f"MAKE_CA_PATH={self.work / 'src'}"],
-            cwd=self.work, env=env, capture_output=True, text=True, timeout=30,
+            check=False, cwd=self.work, env=env, capture_output=True, text=True, timeout=30,
         )
 
     def test_trusted_https_bundle_completes_the_recipe(self):
