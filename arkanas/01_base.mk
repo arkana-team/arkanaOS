@@ -1261,7 +1261,14 @@ download-dbus-broker: .dbus-broker-obtained
 	touch .dbus-broker-obtained
 
 # Compile dbus-broker
-dbus-broker: download-dbus-broker .dbus-broker-done
+.PHONY: dbus-broker install-dbus-broker-socket
+dbus-broker: download-dbus-broker .dbus-broker-done install-dbus-broker-socket
+
+install-dbus-broker-socket: $(CURDIR)/systemd/dbus.socket
+	install -D -m 0644 $(CURDIR)/systemd/dbus.socket $(STAGING_PATH)/usr/lib/systemd/system/dbus.socket
+	mkdir -p $(STAGING_PATH)/etc/systemd/system/sockets.target.wants
+	ln -sf /usr/lib/systemd/system/dbus.socket $(STAGING_PATH)/etc/systemd/system/sockets.target.wants/dbus.socket
+
 .dbus-broker-done:
 	rm -rf $(DBUS_BROKER_PATH)/build
 	# Keep systemd's pkg-config install paths rooted at /usr; the general native file sysroots them twice under DESTDIR.
