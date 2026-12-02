@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 
 REPOSITORY = Path(__file__).resolve().parents[1]
-ARKUP_COMMIT = "01f6af6a2a6ab28052cb6846d8471e6b66fc8a8b"
+ARKUP_COMMIT = "80d778e94b8399f8fa8b9a856aa6a615c8712f10"
 ARKUP_REPOSITORY = "https://github.com/arkana-team/arkup.git"
 
 

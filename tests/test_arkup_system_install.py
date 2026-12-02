@@ -6,8 +6,8 @@ import unittest
 from pathlib import Path
 
 REPOSITORY = Path(__file__).resolve().parents[1]
-ARKUP_COMMIT = "01f6af6a2a6ab28052cb6846d8471e6b66fc8a8b"
-ARKUP_SHA256 = "ebecac463dbce6435dac7bf1a76977a48d8957f0150d2a4209f495c6b522ad2f"
+ARKUP_COMMIT = "80d778e94b8399f8fa8b9a856aa6a615c8712f10"
+ARKUP_SHA256 = "ff184fbce34f63d7c589decaf35473c4f6a5d3f0aa6ec3aa750583f890529a66"
 
 
 class ArkupSystemInstallTests(unittest.TestCase):
