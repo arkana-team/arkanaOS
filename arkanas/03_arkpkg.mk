@@ -13,9 +13,9 @@ ARKPKG_PATH = $(SRC_PATH)/arkpkg-$(ARKPKG_VER)
 ARKCFG_URL = https://github.com/arkana-team/arkcfg/archive/refs/heads/main.tar.gz
 ARKCFG_VER = main
 ARKCFG_PATH = $(SRC_PATH)/arkcfg-$(ARKCFG_VER)
-ARKUP_VER = 01f6af6a2a6ab28052cb6846d8471e6b66fc8a8b
+ARKUP_VER = 80d778e94b8399f8fa8b9a856aa6a615c8712f10
 ARKUP_URL = https://github.com/arkana-team/arkup/archive/$(ARKUP_VER).tar.gz
-ARKUP_SHA256 = ebecac463dbce6435dac7bf1a76977a48d8957f0150d2a4209f495c6b522ad2f
+ARKUP_SHA256 = ff184fbce34f63d7c589decaf35473c4f6a5d3f0aa6ec3aa750583f890529a66
 ARKUP_PATH = $(SRC_PATH)/arkup-$(ARKUP_VER)
 
 .PHONY: all
