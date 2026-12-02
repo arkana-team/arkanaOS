@@ -112,7 +112,7 @@ class WrapperBuildContextTests(unittest.TestCase):
                     if output is not None:
                         arguments.extend(("--output-dir", output))
                     result = subprocess.run(
-                        arguments, cwd=caller, env=env, text=True, capture_output=True,
+                        arguments, check=False, cwd=caller, env=env, text=True, capture_output=True,
                     )
                     self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
                     commands = [json.loads(line) for line in log.read_text().splitlines()]

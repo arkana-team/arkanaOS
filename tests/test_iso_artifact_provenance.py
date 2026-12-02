@@ -10,7 +10,6 @@ import textwrap
 import unittest
 from pathlib import Path
 
-
 REPOSITORY = Path(__file__).resolve().parents[1]
 
 
@@ -85,7 +84,7 @@ class ArtifactProvenanceChecks:
         self.run_json.write_text(json.dumps(self.run))
         script = textwrap.dedent(self.step(name).split("        run: |\n", 1)[1])
         return subprocess.run(
-            ["bash", "-e", "-c", script], cwd=self.workspace, env=self.env,
+            ["bash", "-e", "-c", script], check=False, cwd=self.workspace, env=self.env,
             capture_output=True, text=True, timeout=10,
         )
 
