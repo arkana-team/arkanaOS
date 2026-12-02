@@ -758,6 +758,19 @@ download-linux-pam: .linux-pam-obtained
 	mkdir -p $(STAGING_PATH)/usr/share/doc && cd $(SRC_PATH) && wget --tries=5 --timeout=30 -O linux-pam-$(LINUX_PAM_VER)-docs.tar.xz $(LINUX_PAM_DOC_URL) && tar xf linux-pam-$(LINUX_PAM_VER)-docs.tar.xz -C $(STAGING_PATH)/usr/share/doc
 	touch .linux-pam-obtained
 
+define SANITIZE_PAM_STACK
+	find $(STAGING_PATH)/etc/pam.d -type f -exec sed -i -e '/pam_selinux\.so/d' -e '/pam_console\.so/d' {} +
+	@grep -qsE '^[[:space:]]*-?session[[:space:]].*pam_systemd\.so([[:space:]]|$$)' \
+	  $(STAGING_PATH)/etc/pam.d/login || \
+	  printf '\nsession optional pam_systemd.so\n' >> $(STAGING_PATH)/etc/pam.d/login
+	chmod 0644 $(STAGING_PATH)/etc/passwd $(STAGING_PATH)/etc/group
+	chmod 0640 $(STAGING_PATH)/etc/shadow
+endef
+
+.PHONY: install-pam-stack
+install-pam-stack:
+	$(SANITIZE_PAM_STACK)
+
 # Compile Linux-PAM
 .PHONY: linux-pam
 linux-pam: download-linux-pam .linux-pam-done .linux-pam-systemd-login-done
@@ -777,11 +790,7 @@ linux-pam: download-linux-pam .linux-pam-done .linux-pam-systemd-login-done
 
 # The copied host PAM stack may omit logind registration for console sessions.
 .linux-pam-systemd-login-done: .linux-pam-done $(CURDIR)/arkanas/01_base.mk
-	@grep -qsE '^[[:space:]]*-?session[[:space:]].*pam_systemd\.so([[:space:]]|$$)' \
-	  $(STAGING_PATH)/etc/pam.d/login || \
-	  printf '\nsession optional pam_systemd.so\n' >> $(STAGING_PATH)/etc/pam.d/login
-	chmod 0644 $(STAGING_PATH)/etc/passwd $(STAGING_PATH)/etc/group
-	chmod 0640 $(STAGING_PATH)/etc/shadow
+	$(SANITIZE_PAM_STACK)
 	touch $@
 
 # Download shadow
@@ -792,9 +801,10 @@ download-shadow: .shadow-obtained
 	cd $(SRC_PATH) && wget --tries=5 --timeout=30 -O shadow-$(SHADOW_VER).tar.xz $(SHADOW_URL) && tar xf shadow-$(SHADOW_VER).tar.xz
 	touch .shadow-obtained
 
-# Compile shadow
-shadow: download-shadow .shadow-done
-.shadow-done:
+# Compile shadow (shadow install overwrites /etc/pam.d/*, so re-sanitize PAM after it)
+.PHONY: shadow
+shadow: linux-pam download-shadow .shadow-done .shadow-pam-stack-done
+.shadow-done: .linux-pam-done $(CURDIR)/arkanas/01_base.mk
 	cd $(SHADOW_PATH) && sed -i 's/groups$(EXEEXT) //' src/Makefile.in && find man -name Makefile.in -exec sed -i 's/groups\.1 / /' {} \; && \
 	find man -name Makefile.in -exec sed -i 's/getspnam\.3 / /' {} \; && \
 	find man -name Makefile.in -exec sed -i 's/passwd\.5 / /' {} \; && \
@@ -803,6 +813,10 @@ shadow: download-shadow .shadow-done
 	CPPFLAGS="-I$(STAGING_PATH)/usr/include" CFLAGS="-I$(STAGING_PATH)/usr/include -std=gnu17" LDFLAGS="-L$(STAGING_PATH)/usr/lib" \
 	ac_cv_func_memset_explicit=no CFLAGS="-O2 -std=gnu17" ./configure --sysconfdir=/etc --without-libbsd --with-{b,yes}crypt && $(MAKE) -j$(THREADS) && $(MAKE) DESTDIR=$(STAGING_PATH) install
 	touch .shadow-done
+
+.shadow-pam-stack-done: .shadow-done $(CURDIR)/arkanas/01_base.mk
+	$(SANITIZE_PAM_STACK)
+	touch $@
 
 # Download attr
 .PHONY: download-attr

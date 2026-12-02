@@ -1,6 +1,9 @@
+import os
+import shutil
+import subprocess
+import tempfile
 import unittest
 from pathlib import Path
-
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -57,6 +60,74 @@ class SystemAccountDatabaseTests(unittest.TestCase):
             "$(CURDIR)/passwd $(CURDIR)/shadow $(CURDIR)/group",
             recipe,
         )
+
+    def test_shadow_re_sanitizes_pam_stack_after_installing(self):
+        recipe = (ROOT / "arkanas/01_base.mk").read_text(encoding="utf-8")
+        self.assertIn(
+            "shadow: linux-pam download-shadow .shadow-done .shadow-pam-stack-done",
+            recipe,
+        )
+
+    def test_install_pam_stack_sanitizes_shadow_overwritten_pam_files(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmp_root = Path(tmpdir)
+            (tmp_root / "arkanas").mkdir()
+            for rel in (
+                "arkanas/01_base.mk",
+                "arkanas/staging-guard.mk",
+                ".buildnum",
+                "passwd",
+                "shadow",
+                "group",
+            ):
+                shutil.copy2(ROOT / rel, tmp_root / rel)
+
+            staging = tmp_root / "staging"
+            pam_dir = staging / "etc/pam.d"
+            pam_dir.mkdir(parents=True)
+            (staging / "etc/passwd").write_text("root:x:0:0::/root:/bin/bash\n")
+            (staging / "etc/group").write_text("root:x:0:\n")
+            (staging / "etc/shadow").write_text("root:!:0:0:99999:7:::\n")
+            os.chmod(staging / "etc/passwd", 0o600)
+            os.chmod(staging / "etc/group", 0o600)
+            os.chmod(staging / "etc/shadow", 0o644)
+
+            (pam_dir / "login").write_text(
+                "auth required pam_unix.so\n"
+                "session required pam_selinux.so close\n"
+                "session optional pam_console.so\n",
+                encoding="utf-8",
+            )
+            (pam_dir / "su").write_text(
+                "auth sufficient pam_rootok.so\n"
+                "session optional pam_selinux.so open\n",
+                encoding="utf-8",
+            )
+
+            env = {k: v for k, v in os.environ.items() if k != "STAGING_PATH"}
+            for _ in range(2):
+                subprocess.run(
+                    [
+                        "make",
+                        "--no-print-directory",
+                        "-f",
+                        "arkanas/01_base.mk",
+                        "install-pam-stack",
+                    ],
+                    cwd=tmp_root,
+                    env=env,
+                    check=True,
+                )
+
+            login_pam = (pam_dir / "login").read_text(encoding="utf-8")
+            su_pam = (pam_dir / "su").read_text(encoding="utf-8")
+            self.assertNotIn("pam_selinux.so", login_pam)
+            self.assertNotIn("pam_console.so", login_pam)
+            self.assertNotIn("pam_selinux.so", su_pam)
+            self.assertEqual(login_pam.count("session optional pam_systemd.so"), 1)
+            self.assertEqual((staging / "etc/passwd").stat().st_mode & 0o777, 0o644)
+            self.assertEqual((staging / "etc/group").stat().st_mode & 0o777, 0o644)
+            self.assertEqual((staging / "etc/shadow").stat().st_mode & 0o777, 0o640)
 
 
 if __name__ == "__main__":
